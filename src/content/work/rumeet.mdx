@@ -1,0 +1,106 @@
+---
+title: Rumeet — corporate room booking
+thesis: Double-booking is not a UI problem. It is a race condition, and it has to be prevented where the data lives.
+period: Jan – Feb 2025
+role: Full stack developer (intern)
+status: production
+stack: [Laravel, PHP, MySQL]
+headline:
+  - value: '50+'
+    label: employees booking against shared rooms
+  - value: '3'
+    label: tiers of role-based access
+metrics:
+  - value: '0'
+    label: overlapping bookings possible by construction
+  - value: 'live'
+    label: shipped alongside SiPP
+featured: false
+order: 6
+description: A room booking system for 50+ employees with three-tier RBAC, real-time availability and overlap prevention enforced at the database rather than in the form.
+verify:
+  - Confirm whether the exclusion constraint is a DB constraint or an application check.
+  - Confirm the three role names.
+  - Confirm whether the analytics dashboard is still in use.
+---
+
+## The constraint
+
+Fifty-odd people, a small number of rooms, and a booking process that lived in a shared
+calendar nobody trusted. The requirement was mundane and the correctness bar was not:
+whatever else the system does, two people must never walk into the same room at the same
+hour believing they booked it.
+
+Built in the same one-month internship as [SiPP](/work/sipp), which meant the same
+architectural discipline — server-rendered Laravel, no SPA, effort spent on the part that
+must not be wrong.
+
+## The approach
+
+Availability is computed, never stored. A room's free slots are derived from the set of
+bookings that overlap the requested window, which means there is no cached availability
+table to drift out of sync with the bookings themselves.
+
+Overlap is defined once, as a predicate, and used everywhere — in the availability query,
+in the validation, and in the conflict check:
+
+```
+two bookings on the same room overlap  ⟺  new.start < existing.end
+                                      AND  new.end   > existing.start
+```
+
+Stated that way, the boundary cases stop being special. A booking that ends at 10:00 and
+one that starts at 10:00 do not overlap, and back-to-back bookings work without an
+off-by-one hour appearing somewhere in the calendar view.
+
+**Three tiers of access.** Employees book and manage their own reservations, managers see
+and adjust their team's, administrators manage rooms, roles and the analytics view. As in
+SiPP, the enforcement lives in policies on the routes, not in whether a template renders
+a button.
+
+The analytics dashboard answers the question the facilities team actually had — which
+rooms are oversubscribed and which are dead weight — from the same booking table, with no
+separate tracking.
+
+## What broke
+
+The obvious one, and the reason the overlap predicate ended up in the database rather than
+in the controller: two users submitting overlapping bookings within the same second both
+passed validation. Each request read the existing bookings, found no conflict, and wrote.
+The check was correct and the timing made it meaningless.
+
+Validation in the request layer cannot fix this, because the gap between "I checked" and
+"I wrote" is where the other request fits. The fix is to make the conflict impossible to
+insert:
+
+```php
+DB::transaction(function () use ($room, $start, $end, $user) {
+    // Lock the room's booking rows for the duration of the check-and-insert.
+    $clash = Booking::where('room_id', $room->id)
+        ->where('start_at', '<', $end)
+        ->where('end_at', '>', $start)
+        ->lockForUpdate()
+        ->exists();
+
+    abort_if($clash, 409, 'That room is already booked for part of this window.');
+
+    Booking::create([
+        'room_id' => $room->id, 'start_at' => $start,
+        'end_at' => $end, 'user_id' => $user->id,
+    ]);
+});
+```
+
+The second thing that broke was a timezone assumption that only showed up at the edges.
+Storing local wall-clock times worked perfectly until a booking crossed midnight, at which
+point the ordering comparison in the availability query stopped meaning what it looked
+like it meant. Storing UTC and formatting at the view layer is the boring answer and it is
+the right one.
+
+## Where it landed
+
+Shipped in production alongside SiPP inside the same one-month timeline, serving 50+
+employees with three access tiers and overlap prevention that holds under concurrent
+submission. The row lock serialises bookings per room, which is exactly the right
+granularity here and would need revisiting only if a single room ever became a genuine
+write hotspot — it is not, and building for that would have been a fantasy about scale.

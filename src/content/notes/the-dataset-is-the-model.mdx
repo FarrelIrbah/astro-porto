@@ -1,0 +1,35 @@
+---
+title: The dataset is the model
+date: 2026-01-12
+before: Improving a vision model means improving the architecture and the training schedule.
+after: Improving a vision model almost always means finding the shortcut it learned instead of the task.
+description: A PPE detector that scored well and had learned the colour orange, and what that changed about where I spend effort.
+---
+
+I trained a helmet-and-vest detector and it scored well immediately, which should have
+been the first warning. Models do not usually work on the first honest try.
+
+It had learned orange. Not vests — the colour. A traffic cone read as a confident vest
+detection and a navy work vest read as nothing at all. The network had found the cheapest
+feature that separated my training set, and because that set was overwhelmingly orange
+vests on grey backgrounds, colour separated it perfectly. The architecture was fine. The
+loss curve was fine. The metric was fine. The task was not being learned.
+
+What I would have done a year earlier: change the backbone, extend the schedule, tune the
+augmentation strength, and watch the number go up on a validation set that shared the same
+shortcut. All of that would have "worked" and none of it would have fixed anything.
+
+What actually fixed it was annotation work — a negative set of orange objects that are not
+PPE, and a deliberately wider distribution of vest colours. Nothing about the model
+changed. The shortcut stopped paying, so the network stopped taking it.
+
+The general version, which I now believe: when a vision model underperforms, the first
+question is not *what should I change about the model*. It is *what is the cheapest
+feature that separates my training data*, because whatever that is, the model has already
+found it. That question is answered by looking at images, not at loss curves, and it is
+much less interesting than tuning hyperparameters. It is also where the improvement is.
+
+I am still not sure how to catch this early without stumbling into it. Held-out validation
+does not detect a shortcut that the held-out set also contains. The only method I trust so
+far is testing on data from a different collection process entirely — which is expensive,
+which is why almost nobody does it.

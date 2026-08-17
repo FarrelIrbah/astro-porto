@@ -1,0 +1,108 @@
+---
+title: SiPP — procurement management
+thesis: Two production Laravel applications, specified and shipped inside a one-month internship, still in use by the company that asked for them.
+period: Jan – Feb 2025
+role: Full stack developer (intern)
+status: production
+stack: [Laravel, PHP, MySQL, Yajra Datatables]
+headline:
+  - value: 'live'
+    label: sipp.ugmandiri.co.id, in daily use
+  - value: '2'
+    label: production apps in a 1-month timeline
+metrics:
+  - value: '3'
+    label: permission roles
+  - value: '1 mo'
+    label: spec to production
+featured: true
+order: 3
+description: A procurement and inventory system built during a one-month internship at PT Usaha Gedung Mandiri and running in production since February 2025.
+href: https://sipp.ugmandiri.co.id
+verify:
+  - Confirm the exact role names and whether there are three or more.
+  - Confirm current usage — is it still the live system as of today?
+  - Confirm whether stock movement history is append-only in the shipped schema.
+---
+
+## The constraint
+
+One month, two applications, and a real company on the other end of it. PT Usaha Gedung
+Mandiri needed procurement and inventory off spreadsheets and into something with an audit
+trail. The deadline was the internship itself — there was no version of this where the
+work slipped into a second sprint, because there was no second sprint.
+
+That constraint decides the architecture before you get an opinion about it. Laravel with
+server-rendered Blade, MySQL, no SPA, no API layer, no build pipeline beyond what ships in
+the box. Every hour spent on a frontend framework would have been an hour not spent on the
+stock transaction logic, which is the part that has to be correct.
+
+## The approach
+
+The core object is not the item. It is the movement.
+
+An inventory system that stores a quantity column and updates it is easy to write and
+impossible to audit — when the number is wrong, and it will be, there is nothing to
+reconcile against. So stock is an append-only ledger of transactions, each one signed and
+attributed, and the on-hand quantity is a projection over that ledger rather than a stored
+truth.
+
+```
+inventory_items    stock_transactions              (projection)
+-----------        ------------------              -----------
+id                 id                              on_hand =
+name               item_id  →                        Σ qty WHERE item_id = ?
+unit               qty      (+in / −out)
+min_level          reason   (purchase|issue|adjust)
+                   user_id  (who)
+                   created_at (when)
+```
+
+Roles are enforced at the policy layer, not in the view. Hiding a button is a UI
+convenience; the authorisation check that matters is the one on the route, and every
+mutating action goes through a Laravel policy that does not care what the template
+rendered. Requesters raise requisitions, approvers move them, administrators manage the
+catalogue and the users.
+
+Reporting is where Yajra Datatables earned its place. Server-side pagination and filtering
+over the transaction ledger meant the reporting screens stayed responsive as the table
+grew, without shipping the dataset to the browser and without hand-writing a query builder.
+
+## What broke
+
+Concurrent issue transactions could drive stock negative. Two users issuing the same item
+within the same second both read an on-hand of 4, both passed the "is there enough"
+check, and both wrote a −3. The read and the write were not in the same transaction, so
+the check was advisory.
+
+The fix is unglamorous and correct: wrap the check and the insert in a database
+transaction and take a row lock on the item for the duration.
+
+```php
+DB::transaction(function () use ($item, $qty, $user) {
+    $locked = InventoryItem::lockForUpdate()->findOrFail($item->id);
+    $onHand = $locked->transactions()->sum('qty');
+
+    abort_if($onHand < $qty, 422, 'Insufficient stock');
+
+    $locked->transactions()->create([
+        'qty' => -$qty, 'reason' => 'issue', 'user_id' => $user->id,
+    ]);
+});
+```
+
+The second thing that broke was my assumption about the users. The first version required
+a reason code on every adjustment, chosen from a closed list. Warehouse staff worked
+around it by picking whatever code was first in the dropdown, which produced clean data
+that was entirely fiction. Replacing the closed list with a short free-text note plus a
+small set of genuinely distinct codes produced messier data that was true. That trade is
+almost always the right one.
+
+## Where it landed
+
+Live at sipp.ugmandiri.co.id since February 2025, alongside Rumeet, both shipped inside
+the one-month internship. The thing I would do differently: the projection over the whole
+transaction history is fine at this scale and will not be at ten times the volume. The
+upgrade path is a materialised on-hand column maintained by the same locked transaction,
+with the ledger kept as the reconciliation source — but adding it before the volume
+justified it would have cost the deadline for nothing.

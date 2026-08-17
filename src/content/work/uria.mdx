@@ -1,0 +1,101 @@
+---
+title: URIA v2.0
+thesis: The interesting part of a support bot is not the answering. It is knowing, quickly and cheaply, when to stop answering.
+period: Oct – Nov 2025
+role: Architecture and integration
+status: production
+stack: [n8n, OpenAI API, Qdrant, Twilio, Cohere, Redis]
+headline:
+  - value: '13'
+    label: orchestrated workflows
+  - value: '2'
+    label: live channels — WhatsApp and voice
+metrics:
+  - value: 'RAG'
+    label: Qdrant vector retrieval
+  - value: 'auto'
+    label: sentiment escalation to a human
+  - value: 'Redis'
+    label: conversation state
+featured: false
+order: 5
+description: AI customer service across WhatsApp and voice — RAG retrieval over Qdrant, sentiment-triggered human escalation and proactive reminders, in 13 n8n workflows.
+verify:
+  - Confirm the escalation rate and whether it was measured.
+  - Confirm which model handles generation and which handles reranking.
+  - Confirm the reminder cadence and how opt-out is handled.
+---
+
+## The constraint
+
+A support automation that answers everything is worse than one that answers most things
+and hands over cleanly. The failure everyone has experienced is the bot that keeps trying:
+it burns a frustrated customer's patience three exchanges past the point where a human
+should have taken over, and by the time a person arrives the conversation is already lost.
+
+So the design target was not answer quality. It was **escalation latency**: how few turns
+does it take to detect that this conversation needs a human, and how much context arrives
+with the handover.
+
+## The approach
+
+Thirteen n8n workflows, each with one job, composed rather than one large flow. That
+choice is about debugging: when a WhatsApp message fails, I want the failure in the
+WhatsApp ingress workflow's execution log, not somewhere inside a 200-node graph.
+
+```
+  Twilio ──► ingress ──► normalise ──► [ Redis: session state ]
+                            │
+                            ▼
+                     intent + sentiment
+                            │
+              ┌─────────────┴──────────────┐
+              ▼                            ▼
+      retrieve (Qdrant)              escalate (human queue)
+              │                            ▲
+              ▼                            │
+      rerank (Cohere) ──► generate ──► confidence gate
+                                           │
+                                           ▼
+                                    reply (WhatsApp / voice)
+```
+
+**Retrieval before generation.** Questions hit a Qdrant vector search over the knowledge
+base first; Cohere reranks the candidates, and only the surviving passages go into the
+prompt. A model answering from retrieved passages it can cite is a different risk profile
+from a model answering from memory, and for customer service the difference is whether
+you are inventing a refund policy.
+
+**Redis for state.** Conversation context, escalation flags and rate limiting all live in
+Redis with a TTL rather than in a database, because none of it should outlive the
+conversation by much.
+
+**Sentiment as a control signal, not a metric.** Sentiment is scored per inbound message
+and a sustained negative trend triggers escalation regardless of whether retrieval found
+a confident answer. The bot is allowed to know the answer and hand over anyway.
+
+**Proactive reminders** run on the same rails in reverse — a scheduled workflow that
+initiates rather than responds, which is a genuinely different integration shape because
+the messaging APIs treat business-initiated messages differently from replies.
+
+## What broke
+
+Escalation on single-message sentiment was noisy in both directions. One sharp message
+from someone who types bluntly triggered a handover; a politely worded complaint that was
+clearly going nowhere did not. Scoring a rolling window of the conversation instead of the
+latest message alone fixed both, and adding a hard rule — an explicit request for a human
+escalates immediately, no scoring involved — removed the worst class of failure entirely.
+
+The second problem was retrieval silently succeeding. Vector search always returns its top
+k, even when nothing in the knowledge base is relevant, and the generator will happily
+write a fluent answer from irrelevant passages. Adding a similarity floor below which the
+system says it does not know and offers a human turned a confident-wrong failure into a
+boring-correct one.
+
+## Where it landed
+
+Thirteen workflows, two channels, RAG-grounded answers with a retrieval floor, and
+escalation that fires on a rolling sentiment window or on request. What I would measure
+before calling it finished: the escalation rate, split by whether the human agreed the
+handover was warranted. Without that number, the tuning of the sentiment threshold is
+guesswork with a plausible story attached.

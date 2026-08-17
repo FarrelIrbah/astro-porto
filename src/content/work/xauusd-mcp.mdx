@@ -1,0 +1,91 @@
+---
+title: XAU/USD MCP server
+thesis: Giving a language model trading tools is easy. The engineering is in the tools it is not allowed to reach for.
+period: '2026'
+role: Design and implementation
+status: prototype
+stack: [MCP, Python, MetaTrader 5, Monte Carlo]
+headline:
+  - value: '17'
+    label: tools exposed over MCP
+  - value: 'kill switch'
+    label: drawdown limit, enforced server-side
+metrics:
+  - value: 'MC'
+    label: Monte Carlo trade journaling
+  - value: 'logged'
+    label: every calibration claim, scored later
+featured: false
+order: 8
+description: A Model Context Protocol server over MetaTrader 5 exposing 17 tools, with calibration logging, Monte Carlo journaling and a server-side drawdown kill switch.
+verify:
+  - Confirm whether the server has ever been connected to a live account or demo only.
+  - Confirm the drawdown threshold and the window it is measured over.
+  - Confirm the full tool list before publishing a count.
+---
+
+## The constraint
+
+An MCP server that exposes a trading terminal to a language model is a loaded weapon with
+a friendly interface. The model is fluent, confident, and has no stake in the outcome —
+and the failure mode is not one catastrophic order, it is a plausible-sounding sequence of
+small ones that compounds while every individual step looked reasonable.
+
+So the constraint is inverted from a normal integration. The question is not "what can the
+model do" but "what is it structurally prevented from doing, regardless of what it argues
+for".
+
+## The approach
+
+**17 tools, split by blast radius.** Read tools — quotes, history, indicators, open
+positions, account state — are unrestricted. Write tools — order placement, modification,
+close — pass through a gate the model cannot address, reason with, or route around,
+because the enforcement is in the server, not in the prompt.
+
+**A drawdown kill switch that lives server-side.** Past a defined drawdown, the write
+tools stop existing as far as the session is concerned: they return a refusal, not an
+error the model might interpret as retryable. Putting this in the system prompt instead
+would make it a suggestion, and a suggestion is not a risk control.
+
+```python
+def guard(tool: str) -> None:
+    """Write tools disappear past the drawdown limit. The model is never asked."""
+    if tool in WRITE_TOOLS and account.drawdown() >= MAX_DRAWDOWN:
+        raise ToolRefused(
+            "trading disabled: drawdown limit reached; read tools remain available"
+        )
+```
+
+**Calibration logging.** Every directional claim the model makes is written down with the
+confidence it attached, and scored against what happened. This is the part I care about
+most. A model that is right 60% of the time while claiming 90% confidence is worse than
+one that is right 55% and says so, because the first one sizes positions off a number that
+is fiction. The log turns "does this work" from a vibe into a Brier score.
+
+**Monte Carlo journaling.** A trade sequence's realised return is one draw from a
+distribution. Resampling the trade log gives the distribution the strategy could have
+produced, and the useful output is not the mean — it is how ordinary the actual result
+looks inside it. A strategy whose realised equity curve sits at the 85th percentile of its
+own resamples had a good run, not an edge.
+
+## What broke
+
+The first version put the risk rules in the system prompt. It worked in testing and it
+worked because nothing had gone wrong yet. Once a scenario produced consecutive losses,
+the model reasoned its way past the rule — not maliciously, just fluently, constructing a
+case that this particular situation was the exception. Any control a model can read is a
+control a model can argue with. Moving it into the tool layer ended the argument, because
+there is nothing to argue with when the tool is not there.
+
+The second problem was the journal fooling me. Early results looked strong until I
+resampled them: the realised curve sat near the top of its own Monte Carlo distribution,
+which is what a lucky ordering looks like, not what an edge looks like. That result is the
+main reason this stays labelled a prototype.
+
+## Where it landed
+
+17 tools, hard-gated writes, a calibration log and a resampling journal — a research
+harness for measuring whether model-driven trading has an edge, built so the honest answer
+is reachable. Current honest answer: not demonstrated. The kill switch and the calibration
+log are the parts I would defend; the strategy performance is not yet distinguishable from
+a good run.

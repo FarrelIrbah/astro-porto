@@ -1,0 +1,78 @@
+---
+import Base from '../layouts/Base.astro';
+
+// Updated by hand. Change the date when you change the content — an undated /now page
+// is worse than none, because a stale one still looks current.
+const updated = '2026-08-18';
+const shown = new Intl.DateTimeFormat('en-GB', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+}).format(new Date(updated));
+---
+
+<Base
+  title="Now"
+  description="What Farrel Amirta Irbah is working on at the moment, updated by hand and dated."
+  path="/now"
+>
+  <div class="spread">
+    <div class="prose">
+      <p class="label">now</p>
+      <h1>What I&rsquo;m working on</h1>
+
+      <h2>Finishing the degree</h2>
+      <p>
+        The thesis is a production HRMS for PT Sinergi Asta Nusantara, carried through the
+        full ICONIX Process — 32 use cases from text to robustness analysis to sequence
+        diagrams to an ECB class model. Writing it up is the current bottleneck, not
+        building it.
+      </p>
+
+      <h2>Measuring whether the trading research works</h2>
+      <p>
+        The MCP server over MetaTrader 5 logs every claim with the confidence attached and
+        scores it afterwards. Right now the interesting output is the calibration curve,
+        not the returns. Until the realised results survive resampling, I am treating the
+        whole thing as a measurement instrument rather than a strategy.
+      </p>
+
+      <h2>Pushing MarketMind past plausible</h2>
+      <p>
+        The simulation reproduces fat tails, volatility clustering and the disposition
+        effect qualitatively. The open question is whether the parameter set that produces
+        those also fits a real instrument out of sample. That is the next experiment.
+      </p>
+
+      <h2>Looking for</h2>
+      <p>
+        Engineering or quantitative work where the correctness of the thing actually
+        matters, and people who will tell me when I am wrong about it.
+      </p>
+    </div>
+
+    <aside class="rail">
+      <p><span class="rail-key">updated</span><time datetime={updated}>{shown}</time></p>
+      <p><span class="rail-key">where</span>Semarang, Indonesia</p>
+      <p>
+        A <a href="https://nownownow.com/about" rel="noopener noreferrer">/now page</a>:
+        what has my attention at this moment, not a changelog.
+      </p>
+    </aside>
+  </div>
+</Base>
+
+<style>
+  h1 {
+    font-size: var(--text-display);
+    margin-bottom: 2rem;
+  }
+  .rail p {
+    margin: 0 0 1rem;
+  }
+  .rail-key {
+    display: block;
+    letter-spacing: 0.12em;
+    color: var(--color-ink-2);
+  }
+</style>

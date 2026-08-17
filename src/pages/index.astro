@@ -1,0 +1,413 @@
+---
+import { getCollection } from 'astro:content';
+import { Picture } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Cascade from '../components/Cascade.astro';
+import { site } from '../site';
+
+const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
+const featured = work.filter((entry) => entry.data.featured);
+const rest = work.filter((entry) => !entry.data.featured);
+
+const notes = (await getCollection('notes')).sort(
+  (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
+);
+
+// Optional portrait: drop a file at src/assets/portrait.{jpg,png,webp} and it appears
+// inline in the opening paragraph. Absent, the prose simply runs full width.
+const portraits = import.meta.glob<{ default: ImageMetadata }>(
+  '../assets/portrait.{jpg,jpeg,png,webp,avif}',
+  { eager: true },
+);
+const portrait = Object.values(portraits)[0]?.default;
+
+const record = [
+  {
+    when: '2022 – now',
+    what: 'B.S. Computer Science, Universitas Diponegoro',
+    detail: 'Semarang. GPA 3.54.',
+  },
+  {
+    when: 'Jan – Feb 2025',
+    what: 'Full stack developer intern, PT Usaha Gedung Mandiri',
+    detail: 'Jakarta. Two production Laravel applications shipped in a one-month timeline.',
+  },
+  {
+    when: 'Aug – Dec 2024',
+    what: 'Laboratory teaching assistant, Data Structures, UNDIP',
+    detail: 'Weekly labs for 20+ students: ADTs, tables, matrices, stacks, queues, lists, trees.',
+  },
+  {
+    when: 'Mar 2023 – Feb 2025',
+    what: 'Research & development staff, HMIF UNDIP',
+    detail: 'Rebuilt the KPI assessment system covering 79 members; wrote the organisational SOPs.',
+  },
+  {
+    when: '2024',
+    what: 'Certifications',
+    detail: 'Alibaba Cloud · Oracle Database Programming with SQL · Oracle Database Design.',
+  },
+] as const;
+
+---
+
+<Base
+  title="Farrel Amirta Irbah"
+  description="Farrel Amirta Irbah builds production software and mechanistic market models — a threshold-contagion simulation engine, a four-framework valuation model, and two Laravel systems running in production."
+  path="/"
+>
+  <section class="spread opening">
+    <div class="prose">
+      <h1>
+        I build software that has to be right when nobody is watching it.
+      </h1>
+      <p class="lead">
+        {
+          portrait && (
+            <Picture
+              src={portrait}
+              alt="Farrel Amirta Irbah"
+              width={148}
+              height={186}
+              widths={[148, 296]}
+              sizes="148px"
+              formats={['avif', 'webp']}
+              fallbackFormat="jpeg"
+              loading="eager"
+              fetchpriority="high"
+              class="portrait"
+            />
+          )
+        }
+        Inventory ledgers that cannot drift, booking systems that cannot double-book,
+        a detector whose false negatives are somebody&rsquo;s head injury. I&rsquo;m in
+        my final year of computer science at Universitas Diponegoro, in Semarang, and
+        two of the systems I wrote during a one-month internship have been in production
+        since February 2025.
+      </p>
+      <p>
+        Most of my spare attention goes to markets — agent-based models where the price
+        is an output rather than an input, and valuation frameworks implemented literally
+        enough that they are allowed to disagree with each other. I am moving toward
+        quantitative work, and I would rather be measured than described.
+      </p>
+      <p>
+        The honest part: I have not demonstrated an edge. My trading research harness logs
+        every claim it makes and scores it afterwards, and when I resampled the results,
+        the realised curve sat near the top of its own distribution — which is what a good
+        run looks like, not what an edge looks like. Saying so costs me nothing that was
+        ever real.
+      </p>
+    </div>
+
+    <aside class="rail">
+      <p>Semarang, Indonesia · UTC+7</p>
+      <p>B.S. Computer Science, UNDIP<br />2022 – present · GPA 3.54</p>
+      <p>Open to engineering and quantitative roles, and to collaboration.</p>
+    </aside>
+  </section>
+
+  <section class="spread signature" aria-labelledby="signature-heading">
+    <div>
+      <h2 id="signature-heading" class="label">the mechanism</h2>
+      <Cascade />
+      <p class="signature-note">
+        This is the core of <a href="/work/marketmind" class="link-accent">MarketMind</a>:
+        every agent carries a private threshold — the share of its neighbourhood that has
+        to be selling before it sells. Uniform thresholds give you a step function.
+        Heterogeneous ones give you long quiet stretches and sudden, network-wide moves,
+        which is the behaviour worth explaining.
+      </p>
+    </div>
+  </section>
+
+  <section class="spread" aria-labelledby="work-heading">
+    <div class="prose">
+      <h2 id="work-heading" class="label">selected work</h2>
+
+      <ol class="arguments">
+        {
+          featured.map((entry) => (
+            <li>
+              <a href={`/work/${entry.id}`} class="argument-link">
+                <span class="argument-thesis">{entry.data.thesis}</span>
+              </a>
+              <p class="argument-meta">
+                <span class="argument-name">{entry.data.title}</span>
+                <span aria-hidden="true"> · </span>
+                {entry.data.period}
+                <span aria-hidden="true"> · </span>
+                {entry.data.stack.slice(0, 3).join(', ')}
+              </p>
+              <dl class="figures">
+                {entry.data.headline.map((m) => (
+                  <div class="metric">
+                    <dt class="sr-only">{m.label}</dt>
+                    <dd class="metric-value">{m.value}</dd>
+                    <dd class="metric-label">{m.label}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))
+        }
+      </ol>
+
+      <p class="also">
+        Also written up in full:{' '}
+        {
+          rest.map((entry, i) => (
+            <>
+              {i > 0 && <span aria-hidden="true"> · </span>}
+              <a href={`/work/${entry.id}`}>{entry.data.title.split(' — ')[0]}</a>
+            </>
+          ))
+        }.
+      </p>
+    </div>
+
+    <aside class="rail">
+      <p>Three, chosen because they argue different things: a model, a domain, a shipped system.</p>
+      <p>Every case study says what broke. That section is the one worth reading.</p>
+    </aside>
+  </section>
+
+  <section class="spread" aria-labelledby="record-heading">
+    <div class="prose">
+      <h2 id="record-heading" class="label">track record</h2>
+      <dl class="record">
+        {
+          record.map((row) => (
+            <div class="record-row">
+              <dt>{row.when}</dt>
+              <dd>
+                <strong>{row.what}</strong>
+                <span class="record-detail">{row.detail}</span>
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+
+    <aside class="rail">
+      <p>The internship was one month. Both production apps were specified, built and handed over inside it.</p>
+      <p>The KPI system covered 79 members; the SOPs outlived my term.</p>
+    </aside>
+  </section>
+
+  <section class="spread" aria-labelledby="notes-heading">
+    <div class="prose">
+      <h2 id="notes-heading" class="label">things I changed my mind about</h2>
+      <ul class="notes">
+        {
+          notes.slice(0, 3).map((note) => (
+            <li>
+              <a href={`/notes/${note.id}`}>{note.data.title}</a>
+              <p class="turn">
+                <span class="turn-before">{note.data.before}</span>
+                <span class="turn-arrow" aria-hidden="true">↓</span>
+                <span class="turn-after">{note.data.after}</span>
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <aside class="rail">
+      <p>Each entry states the position I held before, not only the one I hold now.</p>
+      <p>All three end on the part I have not resolved.</p>
+    </aside>
+  </section>
+
+  <section class="spread" aria-labelledby="contact-heading">
+    <div class="prose">
+      <h2 id="contact-heading" class="label">contact</h2>
+      <p>
+        Email is the fastest way to reach me:{' '}
+        <a href={`mailto:${site.email}`} class="link-accent">{site.email}</a>. I read
+        everything and reply to anything specific.
+      </p>
+      <p class="contact-links">
+        <a href={site.github} rel="noopener noreferrer">github.com/FarrelIrbah</a>
+        <span aria-hidden="true"> · </span>
+        <a href={site.linkedin} rel="noopener noreferrer">linkedin.com/in/farrelamirtairbah</a>
+      </p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  section {
+    margin-bottom: var(--spacing-section);
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    max-width: 20ch;
+    margin-bottom: 1.6rem;
+  }
+
+  .lead {
+    font-size: var(--text-lead);
+    line-height: 1.5;
+  }
+
+  .portrait {
+    float: left;
+    width: 148px;
+    height: auto;
+    margin: 0.35rem 1.25rem 0.5rem 0;
+    shape-outside: inset(0);
+  }
+
+  .opening .rail p {
+    margin: 0 0 0.9rem;
+  }
+
+  .signature-note {
+    max-width: var(--measure);
+    margin-top: 1.6rem;
+    color: var(--color-ink-2);
+    font-size: var(--text-small);
+  }
+
+  /* Selected work reads as a list of claims, not a grid of cards. The thesis is the
+     link; the name and the numbers are the evidence under it. */
+  .arguments {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .arguments > li {
+    padding-left: 1.1rem;
+    border-left: 2px solid var(--color-rule);
+    margin-bottom: 2.75rem;
+  }
+  .arguments > li:hover {
+    border-left-color: var(--color-accent);
+  }
+
+  .argument-link {
+    text-decoration: none;
+  }
+  .argument-thesis {
+    font-size: var(--text-h3);
+    font-weight: 600;
+    line-height: 1.28;
+    display: block;
+    text-wrap: pretty;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.16em;
+    transition: text-decoration-color 120ms ease;
+  }
+  .argument-link:hover .argument-thesis,
+  .argument-link:focus-visible .argument-thesis {
+    text-decoration-color: var(--color-accent);
+  }
+
+  .argument-meta {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    margin: 0.55rem 0 0.7rem;
+    font-variant-numeric: lining-nums;
+  }
+  .argument-name {
+    color: var(--color-ink);
+  }
+
+  .figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 2rem;
+    margin: 0;
+  }
+  .figures dd {
+    margin: 0;
+  }
+
+  .also {
+    font-size: var(--text-small);
+    color: var(--color-ink-2);
+    margin-top: 0.5rem;
+  }
+
+  .record {
+    margin: 0;
+  }
+  .record-row {
+    display: grid;
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+    gap: 0.35rem 1.5rem;
+    padding: 0.85rem 0;
+    border-top: 1px solid var(--color-rule);
+  }
+  .record-row:last-child {
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .record dt {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    font-variant-numeric: lining-nums tabular-nums;
+    padding-top: 0.3rem;
+  }
+  .record dd {
+    margin: 0;
+    font-size: var(--text-small);
+  }
+  .record dd strong {
+    font-weight: 600;
+    display: block;
+  }
+  .record-detail {
+    color: var(--color-ink-2);
+  }
+
+  @media (max-width: 34rem) {
+    .record-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+
+  .notes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .notes > li {
+    margin-bottom: 2rem;
+  }
+  .notes > li > a {
+    font-size: var(--text-h3);
+    font-weight: 600;
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .turn {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0.6rem 0 0;
+    font-size: var(--text-small);
+    max-width: 58ch;
+  }
+  .turn-before {
+    color: var(--color-ink-2);
+    text-decoration: line-through;
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .turn-arrow {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-accent);
+  }
+
+  .contact-links {
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    color: var(--color-ink-2);
+  }
+</style>

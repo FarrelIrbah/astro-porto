@@ -1,0 +1,398 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Every colour, size and face used anywhere on the site is
+   declared once, here. No hardcoded hex in components.
+   --------------------------------------------------------------------------- */
+@theme {
+  /* Colour — 6 named values. Ground is a cool oat-grey (not cream), ink is a
+     blue-black (not black), the single accent is a low-chroma violet reserved
+     for links and live figures. Contrast against --color-ground:
+     ink 14.3:1 · ink-2 6.1:1 · accent 7.9:1 · trace 6.2:1 */
+  --color-ground: #e7e8e3;
+  --color-sunk: #dbddd6;
+  --color-ink: #16191f;
+  --color-ink-2: #4e555e;
+  --color-accent: #553182;
+  --color-trace: #265a67;
+
+  --color-rule: color-mix(in oklab, var(--color-ink) 16%, transparent);
+  --color-rule-strong: color-mix(in oklab, var(--color-ink) 34%, transparent);
+
+  /* Type — two self-hosted families covering three roles.
+     Newsreader 600 = display · Newsreader 400 = body · Plex Mono = utility. */
+  --font-body: 'Newsreader', 'Newsreader Fallback', Georgia, 'Times New Roman', serif;
+  --font-mono: 'Plex Mono', 'Plex Mono Fallback', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --text-micro: 0.75rem;
+  --text-meta: 0.8125rem;
+  --text-small: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lead: 1.3125rem;
+  --text-h3: 1.375rem;
+  --text-h2: 1.75rem;
+  --text-display: clamp(2.375rem, 1.6rem + 3.4vw, 3.5rem);
+
+  --measure: 63ch;
+  --rail: 15rem;
+
+  --spacing-section: 5.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Faces. Subset in scripts/subset-fonts.py; 30kB across 2 files.
+   The fallback metrics are overridden so the swap causes no reflow (CLS).
+   --------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Newsreader';
+  src: url('/fonts/newsreader.woff2') format('woff2-variations');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Mono';
+  src: url('/fonts/plexmono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+/* Overrides measured, not guessed: mean lowercase advance of each real face against
+   its fallback, then ascent/descent divided by that ratio. Recompute with
+   scripts/font-metrics.py if either face changes. */
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia'), local('Times New Roman'), local('serif');
+  size-adjust: 93%;
+  ascent-override: 79%;
+  descent-override: 28.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Plex Mono Fallback';
+  src: local('Consolas'), local('Menlo'), local('monospace');
+  size-adjust: 109.1%;
+  ascent-override: 93.9%;
+  descent-override: 25.2%;
+  line-gap-override: 0%;
+}
+
+/* ---------------------------------------------------------------------------
+   Base
+   --------------------------------------------------------------------------- */
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    line-height: 1.62;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    /* Old-style figures read better inside serif prose; the mono utility face
+       resets to lining tabular numerals where columns need to align. */
+    font-variant-numeric: oldstyle-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  body {
+    margin: 0;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    line-height: 1.16;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  p {
+    margin: 0 0 1.1em;
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+    text-decoration-color: var(--color-rule-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  a:hover {
+    text-decoration-color: var(--color-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+  }
+
+  img,
+  svg,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  hr {
+    border: 0;
+    border-top: 1px solid var(--color-rule);
+    margin: 2.5rem 0;
+  }
+
+  code,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  pre {
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    line-height: 1.55;
+    background: var(--color-sunk);
+    border: 1px solid var(--color-rule);
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  pre code {
+    font-size: inherit;
+  }
+
+  /* Syntax tokens reuse the site palette — no new hues, and every one clears 4.5:1
+     against the code block's background. */
+  .token.comment,
+  .token.prolog,
+  .token.doctype,
+  .token.cdata {
+    color: var(--color-ink-2);
+  }
+  .token.keyword,
+  .token.operator,
+  .token.tag,
+  .token.selector,
+  .token.important {
+    color: var(--color-accent);
+  }
+  .token.string,
+  .token.attr-value,
+  .token.char,
+  .token.regex,
+  .token.number,
+  .token.boolean {
+    color: var(--color-trace);
+  }
+  .token.function,
+  .token.class-name,
+  .token.property,
+  .token.attr-name,
+  .token.punctuation,
+  .token.variable {
+    color: var(--color-ink);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-meta);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  th,
+  td {
+    text-align: left;
+    padding: 0.45rem 0.75rem 0.45rem 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  th {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    letter-spacing: 0.06em;
+    text-transform: lowercase;
+    color: var(--color-ink-2);
+    font-weight: 400;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Layout — one reading column with a measurement rail in the margin.
+   Below 60rem the rail folds back into the flow directly under its anchor.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .shell {
+    max-width: calc(var(--measure) + var(--rail) + 5rem);
+    margin-inline: auto;
+    padding-inline: clamp(1.15rem, 4vw, 2.5rem);
+  }
+
+  .spread {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(0, var(--rail));
+    column-gap: 2.75rem;
+    align-items: start;
+  }
+  .spread > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .spread > .rail {
+    grid-column: 2;
+    align-self: start;
+  }
+
+  /* A margin note sits beside the paragraph it belongs to, never behind a click. */
+  .rail {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1.6;
+    color: var(--color-ink-2);
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: 0.01em;
+    border-left: 1px solid var(--color-rule);
+    padding-left: 0.85rem;
+  }
+
+  @media (max-width: 60rem) {
+    .spread {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .spread > .rail {
+      grid-column: 1;
+      margin: 0.35rem 0 1.6rem;
+      max-width: var(--measure);
+    }
+  }
+
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    letter-spacing: 0.14em;
+    text-transform: lowercase;
+    color: var(--color-ink-2);
+    font-variant-numeric: lining-nums;
+    display: block;
+    margin-bottom: 1.4rem;
+  }
+
+  .prose {
+    max-width: var(--measure);
+  }
+  /* :not(.label) rather than a bare element selector: a section label is an h2 for
+     document outline reasons, and the element-level rule would otherwise out-specify
+     the .label rule and blow it up to heading size. */
+  .prose h2:not(.label) {
+    font-size: var(--text-h2);
+    margin: 2.4rem 0 0.85rem;
+  }
+  .prose h3:not(.label) {
+    font-size: var(--text-h3);
+    margin: 2rem 0 0.6rem;
+  }
+  .prose ul,
+  .prose ol {
+    max-width: var(--measure);
+    padding-left: 1.15rem;
+    margin: 0 0 1.1em;
+  }
+  .prose li {
+    margin-bottom: 0.35em;
+  }
+  .prose li::marker {
+    color: var(--color-ink-2);
+  }
+  .prose blockquote {
+    margin: 1.6rem 0;
+    padding-left: 1.1rem;
+    border-left: 2px solid var(--color-rule-strong);
+    color: var(--color-ink-2);
+  }
+  .prose figure {
+    margin: 2rem 0;
+  }
+  .prose figcaption {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    margin-top: 0.6rem;
+    line-height: 1.55;
+  }
+
+  /* The one density device: a figure with its unit and its provenance, reused
+     identically on the home page, in case studies and in the margin rail. */
+  .metric {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5ch;
+    font-family: var(--font-mono);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .metric-value {
+    font-size: var(--text-small);
+    color: var(--color-ink);
+  }
+  .metric-label {
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    letter-spacing: 0.04em;
+  }
+
+  /* Links inside prose must be distinguishable by more than colour: keep a full-
+     strength underline, never a tinted one. */
+  .link-accent {
+    color: var(--color-accent);
+    text-decoration-line: underline;
+    text-decoration-color: var(--color-accent);
+    text-decoration-thickness: 1px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: var(--color-ink);
+    color: var(--color-ground);
+    padding: 0.6rem 1rem;
+    z-index: 20;
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+  }
+  .skip:focus {
+    left: 0.5rem;
+    top: 0.5rem;
+  }
+}

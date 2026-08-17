@@ -1,0 +1,97 @@
+---
+title: HRMS under the ICONIX Process
+thesis: A methodology is worth the paperwork only where it catches a design error before the error becomes code.
+period: 2026 — thesis
+role: Analysis, modelling, implementation
+status: research
+stack: [ICONIX Process, UML, ECB architecture, Laravel]
+headline:
+  - value: '32'
+    label: sequence diagrams, one per use case
+  - value: '32'
+    label: robustness diagrams preceding them
+metrics:
+  - value: 'ECB'
+    label: entity–control–boundary class model
+  - value: '1'
+    label: production client — PT Sinergi Asta Nusantara
+featured: false
+order: 7
+description: A production HRMS built through the full ICONIX Process — 32 use cases carried from robustness analysis to sequence diagrams to an ECB-modularised class model.
+verify:
+  - Confirm the deployment status and whether the client is running it now.
+  - Confirm the module list — payroll, attendance, leave, appraisal?
+  - Decide how much of the diagram set is safe to publish.
+---
+
+## The constraint
+
+The thesis requirement was a production human resources system for PT Sinergi Asta
+Nusantara built through a named methodology, defensible end to end. That framing invites
+the standard failure: producing the diagrams as an artefact for the examiner, building the
+system separately, and reconciling the two afterwards so the document matches the code.
+
+I took the opposite constraint — the model has to *lead*. If a diagram never changed a
+design decision, the diagram was decoration and the methodology was theatre.
+
+## The approach
+
+ICONIX is narrow on purpose. It runs use case text → robustness diagram → sequence diagram
+→ class model, and its whole claim is that the robustness step in the middle catches the
+mismatch between what the use case says and what the objects can actually do.
+
+**Use case text first**, in the noun-verb form ICONIX insists on, because ambiguous
+sentences produce ambiguous objects. "The system processes the request" hides who does the
+processing and what state changes; rewriting it as "the approver marks the leave request
+approved; the system recalculates the employee's remaining balance" produces two
+identifiable responsibilities.
+
+**32 robustness diagrams**, one per use case. This is the step most projects skip and it
+is the one that paid. A robustness diagram only permits boundary → control → entity
+connections; the moment you try to draw a boundary talking straight to an entity, or two
+entities talking to each other, the diagram refuses and you have found a design error at
+the cost of a pencil line.
+
+**32 sequence diagrams**, derived from the robustness diagrams rather than drawn fresh.
+Every controller in a robustness diagram becomes an operation on a real class, and the
+class model falls out of the sequences rather than being invented ahead of them.
+
+**ECB-modularised class model** — entity, control and boundary classes kept in separate
+modules:
+
+```
+boundary/        control/               entity/
+  LeaveRequestUI   LeaveApproval          Employee
+  PayrollUI        BalanceRecalculation   LeaveRequest
+  AttendanceUI     PayrollRun             LeaveBalance
+                                          AttendanceRecord
+
+  rule: boundary → control → entity.   Never boundary → entity.
+```
+
+## What broke
+
+Leave balance was modelled as an attribute on `Employee`. Every use case that touched it
+looked fine in isolation. The robustness diagram for "approve leave request" is what broke
+it: the approval controller needed to write a field owned by the employee entity while a
+separate accrual controller wrote the same field on a schedule, and drawing that put two
+controllers on one entity attribute with no defined ordering.
+
+`LeaveBalance` became its own entity with its own controller, and both the approval path
+and the accrual path go through it. That is a class that exists because a diagram refused
+to be drawn, which is the entire argument for the robustness step.
+
+The second correction was scope discipline. The first use case list had 40-odd entries and
+several were the same interaction wearing different nouns — "view leave history" and "view
+leave requests" collapsed into one parameterised case. Cutting to 32 was not compression
+for its own sake; each of the removed ones would have generated a robustness diagram, a
+sequence diagram and a set of classes that duplicated an existing path.
+
+## Where it landed
+
+32 use cases carried whole from text to robustness to sequence to an ECB class model, with
+the design errors found at the diagram stage rather than in code review. The honest caveat:
+ICONIX's discipline is a good fit for a system whose requirements were knowable up front,
+which an HRMS with a defined regulatory shape is. I would not claim the same process is
+the right one for a product whose requirements are still being discovered — there the
+32 diagrams would be 32 things to rewrite.

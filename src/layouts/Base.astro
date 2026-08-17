@@ -1,0 +1,164 @@
+---
+import '../styles/global.css';
+import { site, nav, personJsonLd } from '../site';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Absolute path, no origin. Used for canonical + OG url. */
+  path: string;
+  /** Set on routes that should not be indexed (none today). */
+  noindex?: boolean;
+}
+
+const { title, description, path, noindex = false } = Astro.props;
+const canonical = new URL(path, site.origin).href;
+const fullTitle = path === '/' ? `${site.name} — software engineering` : `${title} — ${site.name}`;
+const year = new Date().getFullYear();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow'} />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#e7e8e3" />
+
+    <!-- The text face carries every heading and paragraph, so it is preloaded; the
+         utility face is small and only labels, and waits for the stylesheet. Both have
+         metric-matched fallbacks, so the swap costs no layout shift. -->
+    <link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+
+    <script type="application/ld+json" is:inline set:html={personJsonLd} />
+  </head>
+
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="shell">
+      <header class="site-head">
+        <a href="/" class="site-name">{site.name}</a>
+        <nav aria-label="Primary">
+          <ul>
+            {
+              nav.map((item) => (
+                <li>
+                  <a
+                    href={item.href}
+                    aria-current={Astro.url.pathname.startsWith(item.href) ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </header>
+
+      <main id="main">
+        <slot />
+      </main>
+
+      <footer class="site-foot">
+        <p>
+          <a href={`mailto:${site.email}`}>{site.email}</a>
+          <span aria-hidden="true"> · </span>
+          <a href={site.github} rel="noopener noreferrer">github</a>
+          <span aria-hidden="true"> · </span>
+          <a href={site.linkedin} rel="noopener noreferrer">linkedin</a>
+        </p>
+        <p class="colophon">
+          {site.name}, {year}. Newsreader and IBM Plex Mono, self-hosted and subset. No
+          trackers, no third-party requests, no cookies.
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
+
+<style>
+  .site-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding: 1.75rem 0 0;
+  }
+
+  .site-name {
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    letter-spacing: 0.02em;
+    text-decoration: none;
+  }
+  .site-name:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--color-accent);
+  }
+
+  nav ul {
+    display: flex;
+    gap: 1.25rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+  }
+  nav a {
+    text-decoration: none;
+    color: var(--color-ink-2);
+  }
+  nav a:hover,
+  nav a[aria-current='page'] {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--color-accent);
+  }
+
+  main {
+    padding-top: 3.5rem;
+    padding-bottom: var(--spacing-section);
+  }
+
+  .site-foot {
+    border-top: 1px solid var(--color-rule);
+    padding: 1.75rem 0 3rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    max-width: var(--measure);
+  }
+  .site-foot p {
+    margin: 0 0 0.6rem;
+  }
+  .site-foot a {
+    color: var(--color-ink-2);
+  }
+  .site-foot a:hover {
+    color: var(--color-accent);
+  }
+  .colophon {
+    line-height: 1.65;
+  }
+</style>

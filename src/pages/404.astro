@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Not found"
+  description="That page does not exist."
+  path="/404"
+  noindex
+>
+  <div class="spread">
+    <div class="prose">
+      <p class="label">404</p>
+      <h1>That page does not exist.</h1>
+      <p>
+        Most likely a link that changed. The <a href="/work">case studies</a>,
+        the <a href="/notes">notes</a> and <a href="/now">what I&rsquo;m working on</a>
+        are all still where they were.
+      </p>
+    </div>
+  </div>
+</Base>
+
+<style>
+  h1 {
+    font-size: var(--text-h2);
+    margin-bottom: 1rem;
+  }
+</style>

@@ -1,0 +1,111 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
+---
+
+<Base
+  title="Work"
+  description="Case studies: what the constraint was, what approach it forced, what broke, and what the numbers ended up being."
+  path="/work"
+>
+  <div class="spread">
+    <div class="prose">
+      <h1>Work</h1>
+      <p class="intro">
+        Each one is written the same way: the constraint, the approach it forced, the thing
+        that broke, and where the numbers landed. The broken part is the useful part.
+      </p>
+    </div>
+  </div>
+
+  <ol class="index">
+    {
+      work.map((entry) => (
+        <li class="spread">
+          <div>
+            <a href={`/work/${entry.id}`} class="row-link">
+              <h2>{entry.data.title}</h2>
+              <p class="thesis">{entry.data.thesis}</p>
+            </a>
+            <dl class="figures">
+              {entry.data.headline.map((m) => (
+                <div class="metric">
+                  <dt class="sr-only">{m.label}</dt>
+                  <dd class="metric-value">{m.value}</dd>
+                  <dd class="metric-label">{m.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <aside class="rail">
+            <p>{entry.data.period}</p>
+            <p>{entry.data.status}</p>
+            <p>{entry.data.stack.join(' · ')}</p>
+          </aside>
+        </li>
+      ))
+    }
+  </ol>
+</Base>
+
+<style>
+  h1 {
+    font-size: var(--text-display);
+    margin-bottom: 1.2rem;
+  }
+  .intro {
+    font-size: var(--text-lead);
+    line-height: 1.5;
+    margin-bottom: 3.5rem;
+    max-width: 52ch;
+  }
+
+  .index {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .index > li {
+    padding: 1.9rem 0;
+    border-top: 1px solid var(--color-rule);
+  }
+  .index > li:last-child {
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .row-link {
+    text-decoration: none;
+    display: block;
+  }
+  .row-link h2 {
+    font-size: var(--text-h3);
+    display: inline-block;
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule-strong);
+    text-underline-offset: 0.16em;
+  }
+  .row-link:hover h2 {
+    text-decoration-color: var(--color-accent);
+  }
+  .thesis {
+    max-width: var(--measure);
+    color: var(--color-ink-2);
+    margin: 0.5rem 0 0.9rem;
+  }
+
+  .figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 2rem;
+    margin: 0;
+  }
+  .figures dd {
+    margin: 0;
+  }
+
+  .rail p {
+    margin: 0 0 0.5rem;
+  }
+</style>

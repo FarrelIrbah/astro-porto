@@ -1,0 +1,265 @@
+---
+/**
+ * The signature element: a threshold-contagion cascade running over a small-world
+ * graph, the mechanism from MarketMind reduced to its visible core.
+ *
+ * Cost when nobody scrolls to it: zero. The static poster below is plain SVG in the
+ * initial HTML; the worker and the draw loop are fetched only on intersection, and
+ * the whole thing is inert with JavaScript off.
+ */
+
+// The poster is the worker's actual first frame, not an illustration of one: both
+// call the same layout() from cascade-core.
+import { N, layout } from './cascade-core.mjs';
+
+const W = 320;
+const H = 180;
+
+// Agents occupy the upper band; the price trace gets the lower one. The live canvas
+// uses the same constant, so the poster and the first live frame line up exactly.
+const FIELD = 0.78;
+
+const { xs, ys } = layout();
+let dots = '';
+for (let i = 0; i < N; i++) {
+  // One path, 512 zero-length round-capped segments: a fraction of the markup of
+  // 512 <circle> elements, and it compresses to almost nothing.
+  dots += `M${(xs[i]! * W).toFixed(1)} ${(ys[i]! * H * FIELD).toFixed(1)}h.01`;
+}
+---
+
+<figure class="cascade">
+  <div class="frame">
+    <svg
+      class="poster"
+      viewBox={`0 0 ${W} ${H}`}
+      width={W}
+      height={H}
+      role="img"
+      aria-label="A lattice of 512 agents at rest, before any selling cascade has started."
+      data-poster
+    >
+      <path d={dots} stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.4"
+      ></path>
+      <path
+        d={`M0 ${(H * 0.9).toFixed(0)}H${W}`}
+        stroke="currentColor"
+        stroke-width="1"
+        opacity="0.22"
+        stroke-dasharray="2 4"></path>
+    </svg>
+
+    <canvas
+      class="live"
+      width={W * 2}
+      height={H * 2}
+      hidden
+      data-canvas
+      role="img"
+      aria-label="Live simulation: agents turn over as their neighbourhood crosses their private selling threshold, and the price trace below follows the imbalance."></canvas>
+  </div>
+
+  <figcaption>
+    <span class="cap-text">
+      512 agents, private thresholds, a Watts–Strogatz neighbourhood. Nobody is told what
+      the price should do — the trace is what falls out.
+    </span>
+    <button type="button" class="toggle" data-toggle hidden>
+      <span data-toggle-label>pause</span>
+      <span class="sr-only"> the simulation</span>
+    </button>
+  </figcaption>
+</figure>
+
+<script>
+  // The island. Nothing here runs until the figure is on screen.
+  const figure = document.querySelector<HTMLElement>('.cascade');
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-canvas]');
+  const poster = document.querySelector<SVGElement>('[data-poster]');
+  const toggle = document.querySelector<HTMLButtonElement>('[data-toggle]');
+  const toggleLabel = document.querySelector<HTMLElement>('[data-toggle-label]');
+
+  if (figure && canvas && poster && toggle && toggleLabel) {
+    start(figure, canvas, poster, toggle, toggleLabel);
+  }
+
+  function start(
+    figure: HTMLElement,
+    canvas: HTMLCanvasElement,
+    poster: SVGElement,
+    toggle: HTMLButtonElement,
+    toggleLabel: HTMLElement,
+  ) {
+    const ctx = canvas.getContext('2d');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const styles = getComputedStyle(document.documentElement);
+    const ink = styles.getPropertyValue('--color-ink').trim() || '#16191f';
+    const accent = styles.getPropertyValue('--color-accent').trim() || '#553182';
+    const trace = styles.getPropertyValue('--color-trace').trim() || '#265a67';
+
+    let worker: Worker | undefined;
+    let running = false;
+    let xs: Float32Array | undefined;
+    let ys: Float32Array | undefined;
+    const history: number[] = [];
+
+    const W = canvas.width;
+    const H = canvas.height;
+    // Must match FIELD in the poster above, or the frame jumps when the island boots.
+    const FIELD = 0.78;
+    const BASE = H * 0.9;
+    const AMPLITUDE = H * 0.16;
+    const TRACE_POINTS = 240;
+
+    function draw(state: Float32Array, price: number) {
+      if (!ctx || !xs || !ys) return;
+      ctx.clearRect(0, 0, W, H);
+
+      for (let i = 0; i < state.length; i++) {
+        const heat = state[i] ?? 0;
+        // Clamp defensively: the draw loop must never trust a value into a colour.
+        const t = heat < 0 ? 0 : heat > 1 ? 1 : heat;
+        ctx.globalAlpha = 0.28 + t * 0.62;
+        ctx.fillStyle = t > 0.5 ? accent : ink;
+        const r = 2.2 + t * 2.6;
+        ctx.beginPath();
+        ctx.arc((xs[i] ?? 0) * W, (ys[i] ?? 0) * H * FIELD, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      history.push(price);
+      if (history.length > TRACE_POINTS) history.shift();
+
+      ctx.strokeStyle = trace;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const x = (i / (TRACE_POINTS - 1)) * W;
+        const y = BASE + (0.5 - (history[i] ?? 0.5)) * AMPLITUDE;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    function setRunning(next: boolean) {
+      running = next;
+      toggleLabel.textContent = next ? 'pause' : 'play';
+      worker?.postMessage({ cmd: next ? 'start' : 'stop' });
+    }
+
+    async function boot() {
+      if (worker) return;
+      worker = new Worker(new URL('./cascade.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      worker.onmessage = (event: MessageEvent) => {
+        const data = event.data as
+          | { layout: { xs: Float32Array; ys: Float32Array } }
+          | { state: Float32Array; price: number };
+
+        if ('layout' in data) {
+          xs = data.layout.xs;
+          ys = data.layout.ys;
+          return;
+        }
+        draw(data.state, data.price);
+
+        // The poster stays up until a frame has actually been painted, so a worker
+        // that fails to start leaves the static first frame rather than an empty box.
+        if (canvas.hidden) {
+          canvas.hidden = false;
+          poster.setAttribute('hidden', '');
+        }
+      };
+      worker.postMessage({ cmd: 'layout' });
+
+      toggle.hidden = false;
+      setRunning(!reduced.matches);
+      if (reduced.matches) {
+        // Reduced motion: paint one frame so the figure is not frozen at a poster the
+        // pause control cannot resume from, then hold until the visitor presses play.
+        worker.postMessage({ cmd: 'start' });
+        setTimeout(() => worker?.postMessage({ cmd: 'stop' }), 150);
+      }
+    }
+
+    toggle.addEventListener('click', () => setRunning(!running));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) worker?.postMessage({ cmd: 'stop' });
+      else if (running) worker?.postMessage({ cmd: 'start' });
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (!visible) {
+          worker?.postMessage({ cmd: 'stop' });
+          return;
+        }
+        void boot();
+        if (running) worker?.postMessage({ cmd: 'start' });
+      },
+      { rootMargin: '120px' },
+    );
+    observer.observe(figure);
+  }
+</script>
+
+<style>
+  .cascade {
+    margin: 2.5rem 0 0;
+  }
+
+  .frame {
+    background: var(--color-sunk);
+    border: 1px solid var(--color-rule);
+    /* Explicit ratio so the box never resizes when the canvas takes over. */
+    aspect-ratio: 320 / 180;
+    display: grid;
+    color: var(--color-ink);
+  }
+  .frame > * {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+  }
+
+  .poster,
+  .live {
+    display: block;
+  }
+  [hidden] {
+    display: none !important;
+  }
+
+  figcaption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.7rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1.6;
+    color: var(--color-ink-2);
+  }
+  .cap-text {
+    max-width: 46ch;
+  }
+
+  .toggle {
+    flex: none;
+    font: inherit;
+    color: var(--color-accent);
+    background: none;
+    border: 1px solid var(--color-rule-strong);
+    padding: 0.25rem 0.7rem;
+    cursor: pointer;
+  }
+  .toggle:hover {
+    border-color: var(--color-accent);
+  }
+</style>

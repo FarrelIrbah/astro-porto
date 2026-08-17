@@ -1,0 +1,119 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+const notes = (await getCollection('notes')).sort(
+  (a, b) => b.data.date.valueOf() - a.data.date.valueOf(),
+);
+
+const fmt = new Intl.DateTimeFormat('en-GB', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+});
+---
+
+<Base
+  title="Notes"
+  description="Things I changed my mind about — each entry states the position I held, the position I hold now, and what moved me."
+  path="/notes"
+>
+  <div class="spread">
+    <div class="prose">
+      <h1>Things I changed my mind about</h1>
+      <p class="intro">
+        Not opinions — reversals. Each one states what I used to think, what I think now,
+        and the specific thing that moved me. Where I am still unsure, that is at the end
+        rather than smoothed over.
+      </p>
+
+      <ol class="index">
+        {
+          notes.map((note) => (
+            <li>
+              <a href={`/notes/${note.id}`} class="row-link">
+                <h2>{note.data.title}</h2>
+              </a>
+              <p class="date">
+                <time datetime={note.data.date.toISOString().slice(0, 10)}>
+                  {fmt.format(note.data.date)}
+                </time>
+              </p>
+              <p class="turn">
+                <span class="turn-before">{note.data.before}</span>
+                <span class="turn-arrow" aria-hidden="true">↓</span>
+                <span>{note.data.after}</span>
+              </p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</Base>
+
+<style>
+  h1 {
+    font-size: var(--text-display);
+    margin-bottom: 1.2rem;
+    max-width: 18ch;
+  }
+  .intro {
+    font-size: var(--text-lead);
+    line-height: 1.5;
+    margin-bottom: 3.5rem;
+    max-width: 52ch;
+  }
+
+  .index {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .index > li {
+    padding: 1.8rem 0;
+    border-top: 1px solid var(--color-rule);
+  }
+  .index > li:last-child {
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .row-link {
+    text-decoration: none;
+  }
+  .row-link h2 {
+    font-size: var(--text-h3);
+    display: inline-block;
+    text-decoration: underline;
+    text-decoration-color: var(--color-rule-strong);
+    text-underline-offset: 0.16em;
+  }
+  .row-link:hover h2 {
+    text-decoration-color: var(--color-accent);
+  }
+
+  .date {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-ink-2);
+    font-variant-numeric: lining-nums tabular-nums;
+    margin: 0.4rem 0 0.7rem;
+  }
+
+  .turn {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+    font-size: var(--text-small);
+  }
+  .turn-before {
+    color: var(--color-ink-2);
+    text-decoration: line-through;
+    text-decoration-color: var(--color-rule-strong);
+  }
+  .turn-arrow {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-accent);
+  }
+</style>

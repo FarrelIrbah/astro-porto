@@ -1,0 +1,91 @@
+---
+title: PPE Detection System
+thesis: A safety model is only useful at the confidence threshold where a missed helmet costs more than a false alarm.
+period: Dec 2025
+role: Dataset, training, inference
+status: prototype
+stack: [Python, YOLOv11, OpenCV, Roboflow]
+headline:
+  - value: '91.4%'
+    label: mAP50, helmet and vest
+  - value: '8,000+'
+    label: annotated training images
+metrics:
+  - value: '90.7%'
+    label: precision
+  - value: '2'
+    label: classes — helmet, vest
+  - value: 'real time'
+    label: webcam inference
+featured: false
+order: 4
+description: A custom YOLOv11 detector for construction-site PPE compliance, trained on 8,000+ annotated images and reaching 91.4% mAP50 with real-time webcam inference.
+verify:
+  - Confirm recall alongside precision — the brief lists precision only.
+  - Confirm the inference frame rate and the hardware it was measured on.
+  - Confirm the train/val/test split ratio and whether the test set is held out cleanly.
+---
+
+## The constraint
+
+Construction-site PPE compliance is checked by a person walking around and looking. That
+scales badly and it is exactly the kind of task where attention degrades with time on
+shift. A camera does not get bored.
+
+The requirement that shapes everything: this is an asymmetric error problem. A false
+positive costs someone ten seconds of annoyance. A false negative is a person on a site
+without a helmet who the system said was fine. Any threshold choice that treats those two
+errors as equivalent is wrong before you measure it.
+
+## The approach
+
+**Data first, model second.** The public PPE datasets are mostly clean, well-lit,
+front-facing images, and a model trained on them collapses on a real site — where people
+are backlit, partly occluded by scaffolding, at range, and wearing helmets that are dusty
+rather than safety-orange. I built a custom set of 8,000+ annotated images in Roboflow and
+put the augmentation budget specifically at those failure modes: brightness and exposure
+shifts for glare and shade, rotation and shear for camera angles that are never level,
+blur for motion, and occlusion cutouts for partial views.
+
+**YOLOv11** for the detector, single-stage because the deployment target is a live camera
+feed. Two classes only. The temptation was to add gloves, boots and goggles; every extra
+class dilutes an already limited annotation budget and the two classes that matter most
+for head and torso injury are the two I kept.
+
+**OpenCV** for the capture and overlay loop — frame in, inference, draw boxes, display,
+with a compliance state per detected person rather than per box.
+
+## What broke
+
+The first trained model scored well and was useless. It had learned high-visibility
+*colour*, not vests. Anything orange in frame — a traffic cone, a paint bucket, a jacket
+that was not a vest — came back as a confident vest detection, and a grey or navy work
+vest was invisible to it. That is a dataset problem wearing a model problem's clothes: the
+training images were overwhelmingly orange vests on drab backgrounds, so colour was the
+cheapest separating feature available and the network took it.
+
+The fix was collecting and annotating a negative set — orange objects that are not PPE —
+and deliberately widening the vest colour distribution. The colour shortcut stopped
+paying and the model was forced onto shape and the reflective-band pattern.
+
+The second issue was the threshold. The default 0.5 confidence maximises the headline
+metric and is the wrong operating point for this task:
+
+| confidence | missed violations | false alarms |
+|---|---|---|
+| 0.25 | lowest | frequent |
+| 0.50 | moderate | occasional |
+| 0.70 | highest | rare |
+
+For a compliance alert that a human reviews, the low threshold is correct — the cost of a
+false alarm is a glance. I set the deployed threshold below the metric-optimal point on
+purpose, which makes the reported mAP50 look worse than the tuned number and makes the
+system better at its actual job.
+
+## Where it landed
+
+mAP50 91.4%, precision 90.7%, real-time inference on a webcam feed. What this is not: a
+deployed safety system. It has been evaluated on a held-out split, not on a live site
+across a full shift with changing light, and the gap between those two is where computer
+vision projects usually die. The next honest step is a week of unlabelled site footage
+scored by hand, not another training run.

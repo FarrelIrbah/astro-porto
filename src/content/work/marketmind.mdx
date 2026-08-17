@@ -1,0 +1,108 @@
+---
+title: MarketMind
+thesis: A market is not a price series. It is a thousand people with different thresholds, and the price is what falls out.
+period: '2026'
+role: Model design and engine
+status: research
+stack: [TypeScript, Agent-based modelling, Watts–Strogatz networks, Prospect theory]
+headline:
+  - value: '1,000'
+    label: agents stepped in ~1.2 ms
+  - value: 'top 80'
+    label: Digdaya × PIDI 2026 finalist
+metrics:
+  - value: '1.2 ms'
+    label: full population step
+  - value: '5'
+    label: OCEAN traits per agent
+  - value: '~6'
+    label: mean path length, small-world graph
+featured: true
+order: 1
+description: A mechanistic investor simulation — threshold contagion, prospect theory and personality traits over a small-world network — that produces price dynamics instead of assuming them.
+verify:
+  - Confirm the exact benchmark machine and whether 1.2 ms is per step or per tick batch.
+  - Confirm the Watts–Strogatz parameters (k and rewiring probability) actually used.
+  - Confirm whether the finalist round was judged on the model or the pitch.
+---
+
+## The constraint
+
+Most retail-facing market tools are curve fitters. They take a price series, fit a
+statistical shape to it, and present the shape as an explanation. That works until the
+regime changes, at which point the model has no account of *why* it was ever right.
+
+I wanted the opposite failure mode: a model that can be wrong for reasons you can name.
+That means simulating the decision, not the price. The price becomes an output — the
+residue of a thousand individual choices — rather than the thing being modelled.
+
+The budget was hard. A simulation nobody can run is a paper, not a tool, so the target
+was a full population step fast enough to feel continuous in a browser tab: under two
+milliseconds for a thousand agents, single-threaded, no GPU.
+
+## The approach
+
+Three mechanisms, each doing one job, composed rather than blended.
+
+**Granovetter thresholds** handle contagion. Every agent carries a private threshold —
+the fraction of its neighbourhood that must be selling before it sells. Uniform
+thresholds give you a step function; heterogeneous thresholds give you the thing that
+actually happens in markets, where a small shift in the distribution's left tail turns a
+non-event into a cascade.
+
+**Prospect theory** handles asymmetry. Losses are weighted roughly twice gains, and the
+value function is concave over gains and convex over losses. This is what produces the
+disposition effect for free — agents hold losers and sell winners without being told to.
+
+**OCEAN traits** handle heterogeneity that isn't just noise. Neuroticism scales threshold
+volatility, openness scales the weight on new information, conscientiousness scales
+position sizing discipline. The traits are drawn once at initialisation and never change,
+so a given agent behaves consistently across a run.
+
+The social graph is Watts–Strogatz: mostly local neighbourhoods with a few long-range
+rewires. That topology matters more than it looks. A pure lattice never cascades — news
+diffuses too slowly. A pure random graph cascades instantly and always. The small-world
+regime is the only one that produces the observed behaviour of long quiet stretches
+punctuated by fast, network-wide moves.
+
+## What broke
+
+The first working version cascaded on almost every step. Every run collapsed to
+everyone-sells within about forty ticks, which is a bug wearing the costume of a finding.
+
+The cause was ordering. I was updating agents sequentially over the array and letting each
+one read its neighbours' *already updated* state within the same tick. That turns one
+seller into a chain reaction inside a single step, because agent `n+1` sees agent `n`'s
+decision as if a tick had passed. Simultaneous update — read from the previous state
+buffer, write to the next, swap at the end — removed it entirely.
+
+```ts
+// Double-buffered so every agent in a tick observes the same world state.
+function step(prev: Float32Array, next: Float32Array, graph: Graph): void {
+  for (let i = 0; i < prev.length; i++) {
+    const pressure = neighbourhoodSellPressure(prev, graph, i);
+    next[i] = decide(prev[i], pressure, traits[i]);
+  }
+  // caller swaps prev/next; no allocation inside the loop
+}
+```
+
+The second problem was allocation. The naive version built a neighbour array per agent per
+tick — a million short-lived arrays per second, and the garbage collector turned a 1.2 ms
+step into an unpredictable 9 ms one every few hundred frames. Flattening the graph into a
+CSR-style pair of typed arrays (offsets plus a neighbour index buffer) and reusing both
+state buffers removed all steady-state allocation. The step time stopped having a tail.
+
+## Where it landed
+
+| measure | naive | double-buffered + CSR |
+|---|---|---|
+| step, 1,000 agents | ~4 ms, spiky | ~1.2 ms |
+| allocation per tick | ~1,000 arrays | 0 |
+| cascade rate | ~1 per run, always | regime-dependent |
+
+The honest limitation: the model is calibrated to produce *plausible* dynamics, not to
+match a specific instrument's historical distribution. It reproduces fat tails, volatility
+clustering and the disposition effect qualitatively. I have not tested whether the
+parameter set that produces those also fits any real series out of sample, and until it
+does, this is a thinking tool rather than a forecasting one.

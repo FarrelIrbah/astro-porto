@@ -1,0 +1,39 @@
+---
+title: Against the composite score
+date: 2026-02-03
+before: Combining several good indicators into one number makes the signal cleaner.
+after: A composite mostly destroys the disagreement, which was the only part worth reading.
+description: Why I deleted the single quality score from a valuation model, and the general case against averaging indicators that measure different things.
+---
+
+My valuation workbook used to end in a single 0–100 quality score, averaged from
+Piotroski, Altman, Graham and a DCF. It looked finished. Reviewers liked it. I deleted it.
+
+Here is the case that killed it. A company with a Piotroski F-Score of 8 and an Altman
+Z-Score in the distress zone is a specific, interesting object: operations improving,
+balance sheet fragile. That is a thesis you can act on, or refuse to act on, for stated
+reasons. Averaged into a composite it came out around 60 — the same number as a company
+that was unremarkable at everything. One of those two is worth an afternoon and the other
+is not, and the composite could not tell them apart.
+
+The reason is structural, not a tuning problem. Averaging assumes the inputs measure the
+same latent quantity on comparable scales. These do not. Piotroski measures directional
+change in operating quality. Altman measures distance to insolvency. Graham is a set of
+absolute thresholds. A DCF is a forecast with a discount rate. Averaging them produces a
+number whose units are nothing, and its most informative case — the inputs disagreeing —
+is exactly the case it compresses away.
+
+What I do now: keep the frameworks adjacent, let them disagree, and treat a disagreement
+as the finding rather than as noise to be resolved before presentation.
+
+The counter-argument I take seriously is ranking. If you have 3,000 companies and need an
+ordering, you need a scalar, and "look at the disagreement" does not scale to a screen.
+I think the right shape there is a composite used strictly as a *filter* — a coarse first
+pass that is never shown as a conclusion — with the underlying frameworks reported intact
+for anything that survives it. The mistake was not computing a composite. It was letting
+the composite be the output.
+
+I have not yet decided what this implies for model ensembling generally, where averaging
+demonstrably works. My current guess is that the difference is whether the components
+estimate the same target. Ensembles average estimates of one quantity. Scoring frameworks
+average answers to different questions. But I would not defend that line hard.

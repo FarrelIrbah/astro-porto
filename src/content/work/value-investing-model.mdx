@@ -1,0 +1,112 @@
+---
+title: Value Investing Analysis Model
+thesis: Four published scoring frameworks, implemented literally, so a disagreement between them is visible instead of averaged away.
+period: Dec 2025
+role: Design and implementation
+status: research
+stack: [Excel, Python, openpyxl]
+headline:
+  - value: '700+'
+    label: automated formulas
+  - value: '4'
+    label: independent scoring frameworks
+metrics:
+  - value: '3'
+    label: sector-specific metric sets
+  - value: '9'
+    label: Piotroski F-Score signals
+  - value: '±2σ'
+    label: DCF sensitivity band
+featured: true
+order: 2
+description: An Excel and Python valuation workbook implementing Piotroski, Altman, Graham and DCF end to end, with sector-aware metrics for banking, SaaS and REITs.
+verify:
+  - Confirm the number of tickers the workbook has actually been run against.
+  - Confirm whether the Python layer generates the workbook or post-processes it.
+  - Decide whether to publish a redacted sample workbook for download.
+---
+
+## The constraint
+
+Screeners give you a number and hide the arithmetic. That is fine when the number agrees
+with your read and useless when it does not, because you cannot inspect the disagreement.
+I wanted a valuation artefact where every intermediate value is on the surface: if the
+F-Score drops from 7 to 5, the two signals that flipped should be visible in one glance,
+not recomputed by hand.
+
+The second constraint was sector honesty. A single template applied to a bank, a SaaS
+company and a REIT produces three confidently wrong answers. Debt-to-equity is a red flag
+in software and a description of the business model in banking. Free cash flow is the
+headline metric for SaaS and a misleading one for a REIT, where FFO is the number that
+means anything.
+
+## The approach
+
+Excel for the model surface, Python for everything repetitive around it.
+
+The workbook implements four frameworks side by side, each kept whole rather than blended
+into a composite score:
+
+- **Piotroski F-Score** — all nine binary signals across profitability, leverage and
+  operating efficiency, each shown as its own cell so the composite is auditable.
+- **Altman Z-Score** — with the correct variant selected per company type, since the
+  original manufacturing coefficients do not transfer to service businesses.
+- **Graham criteria** — the defensive-investor screen, stated as pass/fail per criterion
+  rather than a score, because that is how Graham stated it.
+- **DCF** — two-stage, with the terminal value split out and a sensitivity grid across
+  discount rate and terminal growth rather than a single point estimate.
+
+Sector templates switch the metric set. Banking swaps in net interest margin, cost-to-
+income and CAR; tech and SaaS swap in net revenue retention, gross margin and the Rule of
+40; REITs swap in FFO, AFFO and occupancy. Peer comparison sits on top: the same metric
+set across a chosen comparable set, ranked, with the subject company's percentile shown.
+
+The Python layer, via `openpyxl`, does the parts a human should not: writing the formula
+grid, applying named styles consistently, and regenerating the whole workbook for a new
+ticker without touching a cell by hand.
+
+```python
+# The nine Piotroski signals stay separate all the way to the composite,
+# so a score change can always be traced to the signal that flipped.
+SIGNALS = (
+    ("roa_positive",        lambda f: f.roa > 0),
+    ("cfo_positive",        lambda f: f.cfo > 0),
+    ("roa_improving",       lambda f: f.roa > f.prev.roa),
+    ("accruals",            lambda f: f.cfo > f.net_income),
+    ("leverage_down",       lambda f: f.lt_debt_ratio < f.prev.lt_debt_ratio),
+    ("current_ratio_up",    lambda f: f.current_ratio > f.prev.current_ratio),
+    ("no_dilution",         lambda f: f.shares <= f.prev.shares),
+    ("gross_margin_up",     lambda f: f.gross_margin > f.prev.gross_margin),
+    ("asset_turnover_up",   lambda f: f.asset_turnover > f.prev.asset_turnover),
+)
+
+def f_score(fundamentals):
+    hits = {name: bool(test(fundamentals)) for name, test in SIGNALS}
+    return sum(hits.values()), hits   # never return the total alone
+```
+
+## What broke
+
+The first version averaged the four frameworks into a single 0–100 "quality score". It
+looked authoritative and it destroyed the only information I actually wanted. A company
+with an F-Score of 8 and an Altman Z in the distress zone is a genuinely interesting
+object — an operationally improving business with a balance sheet problem. Averaged, it
+came out as a bland 60 and looked identical to a mediocre company that was mediocre at
+everything.
+
+I removed the composite entirely. The frameworks now sit adjacent and are allowed to
+disagree, and the disagreement is the output worth reading.
+
+The second problem was the DCF pretending to precision. A single point estimate moved by
+more than 40% under a one-percentage-point change in the discount rate, which means the
+point estimate was never the finding. Replacing it with a sensitivity grid changed how I
+read the model: the output is a range and a shape, and if the range straddles the market
+price, the honest conclusion is that the DCF has no opinion.
+
+## Where it landed
+
+700+ formulas, four intact frameworks, three sector templates, and a sensitivity grid
+instead of a false decimal. The limitation I have not solved: input quality. The model is
+only as good as the fundamentals typed into it, and I have no automated reconciliation
+against filed statements yet. That is the next thing to build, and until it exists, every
+output needs the source data checked by hand.
